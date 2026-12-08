@@ -12,6 +12,7 @@ import { operationsQueue } from '../lib/dispatch/worklist.js';
 import { stage, cancel, sweep } from '../lib/dispatch/stage.js';
 import { dispatch } from '../lib/dispatch/handoff.js';
 import { flagUncertain, settle } from '../lib/dispatch/closeout.js';
+import { reroute, previewReroute, routeComparison } from '../lib/dispatch/reroute.js';
 import { auditDesk } from '../lib/journal/audit.js';
 import { examineEvidence, exportEvidence } from '../lib/journal/evidence.js';
 import { listRequests, policyIdentity, quotaStatus, readEventPage, requestStatus } from '../lib/journal/inspect.js';
@@ -37,6 +38,12 @@ const commands = {
   'preview': [openDesk, ['input'], ['now'], (a, db) => previewPolicy(db, a.input, a.now)],
   'estimate': [openDesk, ['input'], ['now'], (a, db) => estimateRequest(db, a.input, a.now)],
   'reserve': [openDesk, ['input'], ['now'], (a, db) => stage(db, a.input, a.now)],
+  'reroute': [openDesk, ['input'], ['now'], (a, db) => reroute(db, a.input, a.now)],
+  'reassign': [openDesk, ['input'], ['now'], (a, db) => reroute(db, a.input, a.now)],
+  'reroute-preview': [openDesk, ['input'], ['now'], (a, db) => previewReroute(db, a.input, a.now)],
+  'route-compare': [openDesk, [], ['input', 'now', 'from', 'to', 'routes'], (a, db) => routeComparison(db, compareOptions(a), a.now)],
+  'route-occupancy': [openDesk, [], ['input', 'now', 'from', 'to', 'routes'], (a, db) => routeComparison(db, compareOptions(a), a.now)],
+  'route-report': [openDesk, [], ['input', 'now', 'from', 'to', 'routes'], (a, db) => routeComparison(db, compareOptions(a), a.now)],
   'cancel': [openDesk, ['id'], ['now'], (a, db) => cancel(db, a.id, a.now)],
   'sweep': [openDesk, [], ['now'], (a, db) => sweep(db, a.now)],
   'depart': [openDesk, ['id','input','key'], ['now'], (a, db) => dispatch(db, a.id, a.input, a.key, a.now)],
@@ -67,6 +74,20 @@ const commands = {
 function settings(spec) {
   const [open, required, optional] = spec;
   return { required: open ? ['db', ...required] : required, optional };
+}
+
+function compareOptions(a) {
+  const input = a.input && typeof a.input === 'object' ? a.input : {};
+  let routes = a.routes ?? input.routes;
+  if (typeof routes === 'string') {
+    try { routes = JSON.parse(routes); } catch { routes = routes.split(',').map(item => item.trim()).filter(Boolean); }
+  }
+  return {
+    ...input,
+    from: a.from ?? input.from ?? input.source ?? input.sourceRoute ?? input.route,
+    to: a.to ?? input.to ?? input.target ?? input.targetRoute ?? input.destination,
+    routes: Array.isArray(routes) ? routes : input.routes
+  };
 }
 
 function help() {
